@@ -1,0 +1,66 @@
+name: IPTV Auto Verify
+
+on:
+  schedule:
+    # 每天 06:30 和 18:30（北京时间 = UTC 22:30 / 10:30）
+    - cron: "30 22 * * *"
+    - cron: "30 10 * * *"
+  workflow_dispatch:        # 支持手动触发
+
+permissions:
+  contents: write           # 需要推送结果回仓库
+
+concurrency:
+  group: iptv-verify
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Fetch sources
+        run: python build/fetch_sources.py
+
+      - name: Probe & build playlist
+        run: python build/build.py --workers 64 --timeout 7 --keep 2
+
+      - name: Stability re-check
+        run: python build/finalize.py
+
+      - name: Publish to Pages
+        run: |
+          cp out/zhejiang.m3u zhejiang.m3u
+          cp out/channels.txt channels.txt
+          python build/gen_index.py
+
+      - name: Commit if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "没有变化，跳过提交"
+          else
+            git commit -m "auto: 验证并更新 $(date -u '+%Y-%m-%d %H:%M UTC')"
+            git push
+          fi
+
+      - name: Summary
+        run: |
+          {
+            echo "## IPTV 自动验证"
+            echo ""
+            echo "- 频道数：$(grep -c '^#EXTINF' out/zhejiang.m3u)"
+            echo "- 更新时间：$(date -u '+%Y-%m-%d %H:%M UTC')"
+            echo "- 在线地址：https://marsares0221.github.io/tv-iptv-zj/zhejiang.m3u"
+          } >> $GITHUB_STEP_SUMMARY

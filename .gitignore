@@ -1,0 +1,4 @@
+raw/
+out/report.csv
+__pycache__/
+*.pyc
