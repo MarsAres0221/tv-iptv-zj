@@ -53,7 +53,14 @@ jobs:
             echo "没有变化，跳过提交"
           else
             git commit -m "auto: 验证并更新 $(date -u '+%Y-%m-%d %H:%M UTC')"
-            git push
+            # 远端可能被手动推送抢先：自动 rebase 后重试，最多 3 次
+            for i in 1 2 3; do
+              git push && break
+              echo "push 被拒，尝试 rebase 重试 ($i/3)"
+              git pull --rebase origin main
+              sleep 5
+              if [ "$i" = "3" ]; then echo "3 次重试均失败"; exit 1; fi
+            done
           fi
 
       - name: Summary
