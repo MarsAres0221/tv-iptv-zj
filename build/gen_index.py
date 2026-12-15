@@ -6,7 +6,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 OUT = ROOT / "out"
-SITE = ROOT / "site"
+SITE = ROOT  # 仓库根即 Pages 根目录
 
 def main():
     m3u = OUT / "zhejiang.m3u"
