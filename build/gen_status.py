@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """gen_status.py - 生成 status.html 与 status.json（每次 CI 跑完更新）"""
 import json, re, time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -32,9 +32,11 @@ def main():
         total = max(len(rows) - 1, 0)
         ok = sum(1 for r in rows[1:] if ",OK," in r or r.split(",")[2:3] == ["OK"])
 
-    now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    bj = timezone(timedelta(hours=8))
+    now = datetime.now(bj).strftime("%Y-%m-%d %H:%M")
     data = {
-        "updated_at": now,
+        "updated_at": now + " (UTC+8)",
+        "updated_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
         "channels": len(names),
         "lines": len(lines),
         "groups": groups,
