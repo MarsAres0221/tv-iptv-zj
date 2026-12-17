@@ -1,6 +1,6 @@
 {
-  "updated_at": "2026-12-17 04:01 (UTC+8)",
-  "updated_at_utc": "2026-12-16 20:01 UTC",
+  "updated_at": "2026-12-17 10:39 (UTC+8)",
+  "updated_at_utc": "2026-12-17 02:39 UTC",
   "channels": 111,
   "lines": 174,
   "groups": {
@@ -11,7 +11,7 @@
   },
   "probe": {
     "total": 834,
-    "ok": 276
+    "ok": 277
   },
   "source_url": "https://marsares0221.github.io/tv-iptv-zj/zhejiang.m3u"
 }
