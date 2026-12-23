@@ -1,17 +1,17 @@
 {
-  "updated_at": "2026-12-23 01:40 (UTC+8)",
-  "updated_at_utc": "2026-12-22 17:40 UTC",
-  "channels": 108,
-  "lines": 167,
+  "updated_at": "2026-12-23 10:42 (UTC+8)",
+  "updated_at_utc": "2026-12-23 02:42 UTC",
+  "channels": 92,
+  "lines": 148,
   "groups": {
     "浙江省级": 19,
-    "浙江地市": 46,
+    "浙江地市": 29,
     "央视": 36,
-    "其他卫视": 66
+    "其他卫视": 64
   },
   "probe": {
-    "total": 834,
-    "ok": 270
+    "total": 833,
+    "ok": 260
   },
   "source_url": "https://marsares0221.github.io/tv-iptv-zj/zhejiang.m3u"
 }
