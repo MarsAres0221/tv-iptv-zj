@@ -3,12 +3,12 @@
 好易购,http://ali-xwl.cztv.com/live/channel11720Plxw.m3u8
 教育科技,http://ali-xwl.cztv.com/live/channel04720Plxw.m3u8
 民生休闲,http://ali-xwl.cztv.com/live/channel06720Plxw.m3u8
-浙江卫视,http://ali-xwl.cztv.com/live/channel01720Plxw.m3u8
+浙江卫视,http://ali-xwl.cztv.com/live/channel011080Plxw.m3u8
 浙江国际,http://ali-xwl.cztv.com/live/channel10720Plxw.m3u8
 浙江少儿,http://ali-xwl.cztv.com/live/channel08720Plxw.m3u8
 浙江新闻,http://ali-xwl.cztv.com/live/channel07720Plxw.m3u8
 经济生活,http://ali-xwl.cztv.com/live/channel03720Plxw.m3u8
-钱江都市,http://ali-xwl.cztv.com/live/channel021080Plxw.m3u8
+钱江都市,http://ali-xwl.cztv.com/live/channel02720Plxw.m3u8
 上虞1新闻综合,https://l.cztvcloud.com/channels/lantian/SXshangyu1/720p.m3u8
 上虞3新商都,https://l.cztvcloud.com/channels/lantian/SXshangyu3/720p.m3u8
 上虞文化影视,http://l.cztvcloud.com/channels/lantian/SXshangyu2/720p.m3u8
