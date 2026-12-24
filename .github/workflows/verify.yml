@@ -43,6 +43,7 @@ jobs:
           cp out/channels.txt channels.txt
           python build/gen_index.py
           python build/gen_status.py
+          python build/gen_txt.py
 
       - name: Commit if changed
         run: |
@@ -72,5 +73,6 @@ jobs:
             echo "- 线路数：$(grep -c '^#EXTINF' out/zhejiang.m3u)"
             echo "- 更新时间：$(date -u '+%Y-%m-%d %H:%M UTC')"
             echo "- 在线地址：https://marsares0221.github.io/tv-iptv-zj/zhejiang.m3u"
+            echo "- 影视仓格式：cctv.txt / weishi.txt / zhejiang.txt 已同步生成"
             echo "- 自检页：https://marsares0221.github.io/tv-iptv-zj/status.html"
           } >> $GITHUB_STEP_SUMMARY
