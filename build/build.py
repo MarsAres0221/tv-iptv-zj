@@ -74,23 +74,19 @@ def parse_m3u(p):
 
 
 def official_entries():
-    """浙广电官方源，逐条实测"""
+    # 浙江广电 ali-xwl 实时通道（已抽帧核对台标），作为候选仍须通过实时性验证
+    zj_xwl = {
+        "浙江卫视": 1, "钱江都市": 2, "经济生活": 3, "教育科技": 4,
+        "民生休闲": 6, "浙江新闻": 7, "浙江少儿": 8, "浙江国际": 10,
+        "好易购": 11, "之江纪录": 12,
+    }
     cands = []
-    for std, num in Cztv.items():
-        for tpl in CZTV_TPL:
+    for std, num in zj_xwl.items():
+        for res in ("720P", "1080P"):
             cands.append({"std": std, "group": "浙江省级",
-                          "url": tpl % num,
-                          "logo": CZTV_LOGO % std, "src": "cztv-official"})
-    res = probe3.check_many([c["url"] for c in cands], workers=24, timeout=8)
-    ok = []
-    for c in cands:
-        lvl, ms, why, bw = res[c["url"]]
-        if lvl == "OK":
-            c.update(level=lvl, ms=ms, why=why, bw=bw)
-            ok.append(c)
-    print("     官方源可用 %d / %d" % (len(ok), len(cands)))
-    return ok
-
+                          "url": "http://ali-xwl.cztv.com/live/channel%02d%slxw.m3u8" % (num, res),
+                          "logo": CZTV_LOGO % std, "src": "cztv-xwl-live"})
+    return cands
 
 def main(workers=80, timeout=6.0, keep=2):
     print("[1/5] 拉取第三方源")
@@ -115,13 +111,14 @@ def main(workers=80, timeout=6.0, keep=2):
     print("     候选 %d 条" % len(entries))
 
     print("[4/5] 真实验证第三方（并发 %d）" % workers)
-    third = [e for e in entries if e["src"] != "cztv-official"]
+    third = entries
     t0 = time.time()
     res = probe3.check_many([e["url"] for e in third], workers=workers, timeout=timeout)
     for e in third:
         lvl, ms, why, bw = res[e["url"]]
         e.update(level=lvl, ms=ms, why=why, bw=bw)
-    print("     OK %d / %d   %.0fs" % (sum(1 for e in third if e["level"] == "OK"), len(third), time.time() - t0))
+    st_n = sum(1 for e in third if e["level"] == "STATIC")
+    print("     OK %d / STATIC %d / 总 %d   %.0fs" % (sum(1 for e in third if e["level"] == "OK"), st_n, len(third), time.time() - t0))
 
     ok = [e for e in entries if e.get("level") == "OK"]
     by = defaultdict(list)
@@ -130,8 +127,7 @@ def main(workers=80, timeout=6.0, keep=2):
 
     picked = []
     for std, lst in by.items():
-        lst.sort(key=lambda x: (0 if x["src"] == "cztv-official" else 1,
-                                x["ms"] if x["ms"] else 99999))
+        lst.sort(key=lambda x: (0 if ("ali-xwl.cztv.com" in x["url"] or "cztvcloud.com" in x["url"]) else 1, x["ms"] if x["ms"] else 99999))
         for i, e in enumerate(lst[:keep]):
             d = dict(e)
             d["display"] = std if i == 0 else "%s·备%d" % (std, i)

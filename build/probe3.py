@@ -1,8 +1,13 @@
 # -*- coding: utf-8 -*-
-"""probe3.py - IPTV 源验证器 v3（线程池 + IPv4 强制 + 跟随重定向）
-判定: OK(真实分片可下载) / WEAK(列表正常但分片取不到) / DEAD(不可达)
+"""probe3.py - IPTV 源验证器 v4（识别静态假直播）
+判定:
+  OK     真实分片可下载，且流随时间推进（非录播/静态切片）
+  STATIC 列表正常、分片也能下，但内容是固定录播（序列号不变 或 PDT 时间过期）
+  WEAK   列表正常但分片取不到
+  DEAD   不可达
 """
 import re, ssl, time, socket, urllib.request, urllib.error
+from datetime import datetime, timezone
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urljoin
 
@@ -16,7 +21,6 @@ _CTX.verify_mode = ssl.CERT_NONE
 _ORIG_GAI = socket.getaddrinfo
 
 def _v4_gai(host, port, family=0, type=0, proto=0, flags=0):
-    """强制 IPv4：避免 IPv6 解析在部分网络上挂死"""
     try:
         return _ORIG_GAI(host, port, socket.AF_INET, type or socket.SOCK_STREAM, proto, flags)
     except socket.gaierror:
@@ -27,13 +31,41 @@ def force_ipv4():
 
 def _fetch(url, timeout=7.0):
     req = urllib.request.Request(url, headers={
-        "User-Agent": UA, "Accept": "*/*", "Accept-Encoding": "identity"})
+        "User-Agent": UA, "Accept": "*/*", "Accept-Encoding": "identity",
+        "Cache-Control": "no-cache", "Pragma": "no-cache"})
     return urllib.request.urlopen(req, timeout=timeout, context=_CTX)
 
 def _ms(t0):
     return int((time.time() - t0) * 1000)
 
-def check(url, timeout=7.0):
+def _latest_pdt_ts(txt):
+    """返回最新的 PROGRAM-DATE-TIME 的 unix 时间戳，无则 None"""
+    best = None
+    for m in re.finditer(r"#EXT-X-PROGRAM-DATE-TIME:([^\r\n]+)", txt):
+        s = m.group(1).strip()
+        try:
+            dt = datetime.fromisoformat(s)
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+            ts = dt.timestamp()
+            if best is None or ts > best:
+                best = ts
+        except Exception:
+            continue
+    return best
+
+def _seq(txt):
+    m = re.search(r"#EXT-X-MEDIA-SEQUENCE:(\d+)", txt)
+    return m.group(1) if m else None
+
+def _segs(txt):
+    return [l.strip() for l in txt.splitlines() if l.strip() and not l.strip().startswith("#")]
+
+def _looks_media(b):
+    return len(b) > 1500 and (b[:1] == b"\x47" or b[:3] == b"ID3"
+                              or b[:4] == b"\x00\x00\x00\x01" or b"ftyp" in b[:64])
+
+def check(url, timeout=7.0, verify_realtime=True):
     t0 = time.time()
     try:
         with _fetch(url, timeout) as r:
@@ -49,6 +81,11 @@ def check(url, timeout=7.0):
         txt = body.decode("utf-8", "ignore")
         if "#EXTM3U" not in txt:
             return ("WEAK", _ms(t0), "notm3u8", 0)
+
+        # 点播文件标记
+        if "#EXT-X-ENDLIST" in txt:
+            return ("STATIC", _ms(t0), "endlist(点播文件)", 0)
+
         bw = 0
         if "#EXT-X-STREAM-INF" in txt:
             vs = re.findall(r"#EXT-X-STREAM-INF:[^\n]*?BANDWIDTH=(\d+)[^\n]*?\n([^\n#]+)", txt)
@@ -60,19 +97,55 @@ def check(url, timeout=7.0):
             with _fetch(sub, timeout) as r2:
                 txt = r2.read(196608).decode("utf-8", "ignore")
                 final = r2.geturl()
-        segs = [l.strip() for l in txt.splitlines() if l.strip() and not l.strip().startswith("#")]
+            if "#EXT-X-ENDLIST" in txt:
+                return ("STATIC", _ms(t0), "endlist(点播子列表)", bw)
+
+        # 1) PDT 时间检测（无需等待即可识别）
+        pdt_ts = _latest_pdt_ts(txt)
+        if pdt_ts is not None:
+            drift = time.time() - pdt_ts
+            if abs(drift) > 1800:  # 偏差超过 30 分钟即非当前直播
+                return ("STATIC", _ms(t0), "pdt过期(%d分钟前)" % int(drift / 60), bw)
+
+        segs = _segs(txt)
         if not segs:
             return ("WEAK", _ms(t0), "noseg", bw)
+
+        seg_ok = False
         for s in reversed(segs[-2:]):
             try:
                 with _fetch(urljoin(final, s), timeout) as r3:
                     b3 = r3.read(65536)
-                if len(b3) > 1500 and (b3[:1] == b"\x47" or b3[:3] == b"ID3"
-                                       or b3[:4] == b"\x00\x00\x00\x01" or b"ftyp" in b3[:64]):
-                    return ("OK", _ms(t0), "seg-ok", bw)
+                if _looks_media(b3):
+                    seg_ok = True
+                    break
             except Exception:
                 continue
-        return ("WEAK", _ms(t0), "segfail", bw)
+        if not seg_ok:
+            return ("WEAK", _ms(t0), "segfail", bw)
+
+        # 带当前时间 PDT 的 HLS 已是实时直播铁证，直接通过
+        if pdt_ts is not None:
+            return ("OK", _ms(t0), "seg-ok+pdt-live", bw)
+
+        # 2) 无 PDT 的流：按分片时长等待后复测序列号/分片名是否推进
+        if verify_realtime:
+            durs = [float(x) for x in re.findall(r"#EXTINF:([\d.]+)", txt)]
+            seg_dur = max(durs) if durs else 6.0
+            wait_s = min(16.0, max(8.0, seg_dur + 4.0))
+            for attempt in range(2):
+                time.sleep(wait_s)
+                try:
+                    with _fetch(final, timeout) as r4:
+                        txt2 = r4.read(196608).decode("utf-8", "ignore")
+                    s2, seg2 = _seq(txt2), _segs(txt2)
+                    if (_seq(txt) != s2) or (seg2 != segs):
+                        return ("OK", _ms(t0), "seg-ok+live", bw)
+                except Exception:
+                    pass
+            return ("STATIC", _ms(t0), "序列未推进(固定窗口)", bw)
+
+        return ("OK", _ms(t0), "seg-ok", bw)
     except urllib.error.HTTPError as e:
         return ("DEAD", _ms(t0), "http%d" % e.code, 0)
     except (socket.timeout, TimeoutError):
@@ -80,22 +153,8 @@ def check(url, timeout=7.0):
     except Exception as e:
         return ("DEAD", _ms(t0), type(e).__name__, 0)
 
-def check_many(urls, workers=48, timeout=7.0):
+def check_many(urls, workers=48, timeout=7.0, verify_realtime=True):
     force_ipv4()
     with ThreadPoolExecutor(max_workers=workers) as ex:
-        res = list(ex.map(lambda u: check(u, timeout), urls))
+        res = list(ex.map(lambda u: check(u, timeout, verify_realtime), urls))
     return dict(zip(urls, res))
-
-if __name__ == "__main__":
-    tests = [
-        "https://iptv-org.github.io/iptv/countries/cn.m3u",
-        "http://198.204.228.26/live/cctv1hd.m3u8",
-        "https://liveplay-srs.voc.com.cn/hls/tv/134_180adf.m3u8",
-        "https://live.fanmingming.com/tv/m3u/ipv6.m3u",
-        "http://ivi.bupt.edu.cn/hls/btv1.m3u8",
-        "https://raw.githubusercontent.com/YanG-1989/m3u/main/Gather.m3u",
-    ]
-    t = time.time()
-    for u, r in check_many(tests, workers=6).items():
-        print(r, u)
-    print("elapsed %.1fs" % (time.time() - t))
